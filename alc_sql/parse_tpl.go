@@ -2,11 +2,9 @@ package alc_sql
 
 import (
 	"bytes"
-	"fmt"
 	jsoniter "github.com/json-iterator/go"
 	"github.com/michaelzx/alc/alc_crypto"
 	"github.com/michaelzx/alc/alc_reflect"
-	"github.com/patrickmn/go-cache"
 	"reflect"
 	"regexp"
 	"strconv"
@@ -15,6 +13,11 @@ import (
 )
 
 var json = jsoniter.ConfigCompatibleWithStandardLibrary
+
+var (
+	tplParamsRegexp = regexp.MustCompile(`@(?P<param>(?P<name>\w*)(\[(?P<idx>\d+)])?)`)
+	multiSpaceRegexp = regexp.MustCompile(`\s{2,}`)
+)
 
 func ParseTpl(tplStr string, params interface{}) (sqlStr string, sqlParams []interface{}, err error) {
 	// ****************************************************
@@ -33,17 +36,6 @@ func ParseTpl(tplStr string, params interface{}) (sqlStr string, sqlParams []int
 		return
 	}
 	// ****************************************************
-	// 如果cache存在，则直接返回
-	// ****************************************************
-	cacheKey := tplMd5 + "-" + alc_crypto.Md5(fmt.Sprintf("%#v", params))
-	tplCache, found := tplCaches.Get(cacheKey)
-	if found {
-		if c, exists := tplCache.(TplCache); exists {
-			return c.SqlStr, c.SqlParams, nil
-		}
-	}
-
-	// ****************************************************
 	// 解析模板
 	// ****************************************************
 	var sql bytes.Buffer
@@ -57,7 +49,6 @@ func ParseTpl(tplStr string, params interface{}) (sqlStr string, sqlParams []int
 	// 对模板中的sql占位符进行解析
 	// :xxxx_xxx[x]
 	// ****************************************************
-	tplParamsRegexp := regexp.MustCompile(`@(?P<param>(?P<name>\w*)(\[(?P<idx>\d+)])?)`)
 	tplParamGroups := tplParamsRegexp.FindAllStringSubmatch(sqlStr, -1)
 	tplParams := make([]TplParam, 0)
 	for _, tplParamGroup := range tplParamGroups {
@@ -152,12 +143,7 @@ func ParseTpl(tplStr string, params interface{}) (sqlStr string, sqlParams []int
 	// 去掉换行、大于1个的空格
 	// ****************************************************
 	sqlStr = strings.ReplaceAll(sqlStr, "\n", " ")
-	re, _ := regexp.Compile(`\s{2,}`)
-	sqlStr = re.ReplaceAllString(sqlStr, " ")
-	tplCaches.Set(cacheKey, TplCache{
-		SqlStr:    sqlStr,
-		SqlParams: sqlParams,
-	}, cache.NoExpiration)
+	sqlStr = multiSpaceRegexp.ReplaceAllString(sqlStr, " ")
 	return
 }
 
